@@ -588,6 +588,113 @@ local ConfigFolder = Library.Folders.Configs
 Library.GetFolder = function()
     return ConfigFolder
 end
+Library.GetCanvasHolder = function(self)
+    return (self.Is3D and self.WorldSurfaceGui) or self.Holder.Instance
+end
+Library.GetOtherCanvasHolder = function(self)
+    return (self.Is3D and self.WorldSurfaceGui) or self.OtherHolder.Instance
+end
+Library.Place3DHub = function(self, Window)
+    if not self.WorldPart or not self.WorldPart.Parent then
+        local part = instanceNew("Part")
+        part.Name = "\0"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanTouch = false
+        part.CanQuery = false
+        part.CastShadow = false
+        part.Transparency = 1
+        local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
+        part.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
+        part.Parent = Workspace
+        self.WorldPart = part
+    else
+        local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
+        self.WorldPart.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
+    end
+
+    if not self.WorldSurfaceGui or not self.WorldSurfaceGui.Parent then
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        local sg = instanceNew("SurfaceGui")
+        sg.Name = "\0"
+        sg.Adornee = self.WorldPart
+        sg.Face = Enum.NormalId.Front
+        sg.Active = true
+        sg.AlwaysOnTop = false
+        sg.LightInfluence = 0
+        sg.MaxDistance = 80
+        sg.ResetOnSpawn = false
+        sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+        sg.CanvasSize = Vector2New(1280, 690)
+        sg.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        sg.Parent = pg or gethui()
+        self.WorldSurfaceGui = sg
+    else
+        self.WorldSurfaceGui.Adornee = self.WorldPart
+    end
+
+    local cam = Workspace.CurrentCamera
+    local char = LocalPlayer and LocalPlayer.Character
+    local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+    local origin = (root and root.Position) or (cam and cam.CFrame.Position) or Vector3New(0, 5, 0)
+    local lookVec = (root and root.CFrame.LookVector) or (cam and cam.CFrame.LookVector) or Vector3New(0, 0, -1)
+    local flatLook = Vector3New(lookVec.X, 0, lookVec.Z)
+    if flatLook.Magnitude < 0.05 then
+        flatLook = Vector3New(0, 0, -1)
+    else
+        flatLook = flatLook.Unit
+    end
+    local dist = MathClamp(tonumber(self.Hub3DDistance) or 6.5, 3, 18)
+    local hubPos = origin + flatLook * dist + Vector3New(0, 0.85, 0)
+    local viewerPos = Vector3New(origin.X, hubPos.Y, origin.Z)
+    self.WorldPart.CFrame = CFrame.lookAt(hubPos, viewerPos)
+end
+Library.Set3DHub = function(self, Window, Enabled)
+    Enabled = Enabled == true
+    local targetWin = Window or self.ActiveWindow
+    if not targetWin or not targetWin.Items or not targetWin.Items["MainFrame"] then
+        self.Is3D = Enabled
+        return
+    end
+
+    for _, v in Library.OpenFrames, nil, nil do
+        pcall(function() v:SetOpen(false) end)
+    end
+    if targetWin.ConfigHeader then
+        pcall(function() targetWin.ConfigHeader:SetOpen(false) end)
+    end
+
+    self.Is3D = Enabled
+    local mf = targetWin.Items["MainFrame"].Instance
+
+    if Enabled then
+        if not targetWin._2DPos then
+            targetWin._2DPos = mf.Position
+        end
+        self:Place3DHub(targetWin)
+        self.WorldSurfaceGui.Enabled = targetWin.IsOpen
+        mf.Parent = self.WorldSurfaceGui
+        local previewOn = targetWin._Preview and targetWin._Preview.Enabled
+        local xPos = previewOn and 74 or 207
+        mf.Position = UDim2FromOffset(xPos, 105)
+        if targetWin._Preview and targetWin._Preview:GetFrame() then
+            local pf = targetWin._Preview:GetFrame()
+            pf.Parent = (targetWin.IsOpen or not targetWin._Preview.KeepWhenHidden) and self.WorldSurfaceGui or self.Holder.Instance
+        end
+    else
+        mf.Parent = self.Holder.Instance
+        if targetWin._2DPos then
+            mf.Position = targetWin._2DPos
+            targetWin._2DPos = nil
+        end
+        if targetWin._Preview and targetWin._Preview:GetFrame() then
+            targetWin._Preview:GetFrame().Parent = self.Holder.Instance
+        end
+        if self.WorldSurfaceGui then
+            self.WorldSurfaceGui.Enabled = false
+        end
+    end
+end
 
 local CustomFont = { } do
     function CustomFont:New(Name, Weight, Style, Data)
@@ -684,6 +791,18 @@ Library.Unload = function(self)
         end
     end)
     pcall(function()
+        if self.WorldSurfaceGui then
+            self.WorldSurfaceGui:Destroy()
+            self.WorldSurfaceGui = nil
+        end
+    end)
+    pcall(function()
+        if self.WorldPart then
+            self.WorldPart:Destroy()
+            self.WorldPart = nil
+        end
+    end)
+    pcall(function()
         if self.Holder then
             self.Holder:Clean()
         end
@@ -703,6 +822,113 @@ Library.Unload = function(self)
 end
 Library.GetFolder = function()
     return ConfigFolder
+end
+Library.GetCanvasHolder = function(self)
+    return (self.Is3D and self.WorldSurfaceGui) or self.Holder.Instance
+end
+Library.GetOtherCanvasHolder = function(self)
+    return (self.Is3D and self.WorldSurfaceGui) or self.OtherHolder.Instance
+end
+Library.Place3DHub = function(self, Window)
+    if not self.WorldPart or not self.WorldPart.Parent then
+        local part = instanceNew("Part")
+        part.Name = "\0"
+        part.Anchored = true
+        part.CanCollide = false
+        part.CanTouch = false
+        part.CanQuery = false
+        part.CastShadow = false
+        part.Transparency = 1
+        local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
+        part.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
+        part.Parent = Workspace
+        self.WorldPart = part
+    else
+        local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
+        self.WorldPart.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
+    end
+
+    if not self.WorldSurfaceGui or not self.WorldSurfaceGui.Parent then
+        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
+        local sg = instanceNew("SurfaceGui")
+        sg.Name = "\0"
+        sg.Adornee = self.WorldPart
+        sg.Face = Enum.NormalId.Front
+        sg.Active = true
+        sg.AlwaysOnTop = false
+        sg.LightInfluence = 0
+        sg.MaxDistance = 80
+        sg.ResetOnSpawn = false
+        sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+        sg.CanvasSize = Vector2New(1280, 690)
+        sg.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        sg.Parent = pg or gethui()
+        self.WorldSurfaceGui = sg
+    else
+        self.WorldSurfaceGui.Adornee = self.WorldPart
+    end
+
+    local cam = Workspace.CurrentCamera
+    local char = LocalPlayer and LocalPlayer.Character
+    local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
+    local origin = (root and root.Position) or (cam and cam.CFrame.Position) or Vector3New(0, 5, 0)
+    local lookVec = (root and root.CFrame.LookVector) or (cam and cam.CFrame.LookVector) or Vector3New(0, 0, -1)
+    local flatLook = Vector3New(lookVec.X, 0, lookVec.Z)
+    if flatLook.Magnitude < 0.05 then
+        flatLook = Vector3New(0, 0, -1)
+    else
+        flatLook = flatLook.Unit
+    end
+    local dist = MathClamp(tonumber(self.Hub3DDistance) or 6.5, 3, 18)
+    local hubPos = origin + flatLook * dist + Vector3New(0, 0.85, 0)
+    local viewerPos = Vector3New(origin.X, hubPos.Y, origin.Z)
+    self.WorldPart.CFrame = CFrame.lookAt(hubPos, viewerPos)
+end
+Library.Set3DHub = function(self, Window, Enabled)
+    Enabled = Enabled == true
+    local targetWin = Window or self.ActiveWindow
+    if not targetWin or not targetWin.Items or not targetWin.Items["MainFrame"] then
+        self.Is3D = Enabled
+        return
+    end
+
+    for _, v in Library.OpenFrames, nil, nil do
+        pcall(function() v:SetOpen(false) end)
+    end
+    if targetWin.ConfigHeader then
+        pcall(function() targetWin.ConfigHeader:SetOpen(false) end)
+    end
+
+    self.Is3D = Enabled
+    local mf = targetWin.Items["MainFrame"].Instance
+
+    if Enabled then
+        if not targetWin._2DPos then
+            targetWin._2DPos = mf.Position
+        end
+        self:Place3DHub(targetWin)
+        self.WorldSurfaceGui.Enabled = targetWin.IsOpen
+        mf.Parent = self.WorldSurfaceGui
+        local previewOn = targetWin._Preview and targetWin._Preview.Enabled
+        local xPos = previewOn and 74 or 207
+        mf.Position = UDim2FromOffset(xPos, 105)
+        if targetWin._Preview and targetWin._Preview:GetFrame() then
+            local pf = targetWin._Preview:GetFrame()
+            pf.Parent = (targetWin.IsOpen or not targetWin._Preview.KeepWhenHidden) and self.WorldSurfaceGui or self.Holder.Instance
+        end
+    else
+        mf.Parent = self.Holder.Instance
+        if targetWin._2DPos then
+            mf.Position = targetWin._2DPos
+            targetWin._2DPos = nil
+        end
+        if targetWin._Preview and targetWin._Preview:GetFrame() then
+            targetWin._Preview:GetFrame().Parent = self.Holder.Instance
+        end
+        if self.WorldSurfaceGui then
+            self.WorldSurfaceGui.Enabled = false
+        end
+    end
 end
 Library.Round = function(self, Number, Float)
     local Multiplier = 1 / (Float or 1)
@@ -917,6 +1143,37 @@ Library.ChangeTheme = function(self, Theme, Color)
 end
     Library.IsMouseOverFrame = function(self, Frame)
         Frame = Frame.Instance
+
+        if Library.Is3D and Library.WorldSurfaceGui and Library.WorldPart and Library.WorldPart.Parent and Frame:IsDescendantOf(Library.WorldSurfaceGui) then
+            local cam = Workspace.CurrentCamera
+            if not cam then
+                return false
+            end
+            local ml = UserInputService:GetMouseLocation()
+            local ray = cam:ViewportPointToRay(ml.X, ml.Y)
+            local cf = Library.WorldPart.CFrame
+            local n = cf.LookVector
+            local denom = ray.Direction:Dot(n)
+            if MathAbs(denom) < 1e-5 then
+                return false
+            end
+            local t = (cf.Position - ray.Origin):Dot(n) / denom
+            if t < 0 then
+                return false
+            end
+            local hit = ray.Origin + ray.Direction * t
+            local lp = cf:PointToObjectSpace(hit)
+            local sz = Library.WorldPart.Size
+            local u = 0.5 - (lp.X / sz.X)
+            local v = 0.5 - (lp.Y / sz.Y)
+            if u < 0 or u > 1 or v < 0 or v > 1 then
+                return false
+            end
+            local cs = Library.WorldSurfaceGui.CanvasSize
+            local px, py = u * cs.X, v * cs.Y
+            return px >= Frame.AbsolutePosition.X and px <= Frame.AbsolutePosition.X + Frame.AbsoluteSize.X
+                and py >= Frame.AbsolutePosition.Y and py <= Frame.AbsolutePosition.Y + Frame.AbsoluteSize.Y
+        end
 
         local MousePosition = Vector2New(Mouse.X, Mouse.Y)
 
@@ -1617,7 +1874,7 @@ Library.CreateColorpicker = function(self, Data)
 
         if ColorFormatDropdown.IsOpen then
             Items["OptionHolder"].Instance.Visible = true
-            Items["OptionHolder"].Instance.Parent = Library.OtherHolder.Instance
+            Items["OptionHolder"].Instance.Parent = Library:GetOtherCanvasHolder()
             Items["OptionHolder"].Instance.Size = UDim2New(0, 120, 0, 0)
             Items["OptionHolder"].Instance.Position = UDim2New(0, Items["ColorFormatDorpdown"].Instance.AbsolutePosition.X, 0, Items["ColorFormatDorpdown"].Instance.AbsolutePosition.Y - 25)
             Items["OptionHolder"]:Tween(nil, {
@@ -1680,7 +1937,7 @@ Library.CreateColorpicker = function(self, Data)
             Debounce = false
             Items["OptionHolder"].Instance.Visible = ColorFormatDropdown.IsOpen
             task.wait(0.2)
-            Items["OptionHolder"].Instance.Parent = not ColorFormatDropdown.IsOpen and Library.UnusedHolder.Instance or Library.OtherHolder.Instance
+            Items["OptionHolder"].Instance.Parent = not ColorFormatDropdown.IsOpen and Library.UnusedHolder.Instance or Library:GetOtherCanvasHolder()
             task.wait(0.1)
 
             if ColorFormatDropdown.IsOpen then
@@ -1886,7 +2143,7 @@ Library.CreateColorpicker = function(self, Data)
 
         if isASubWindowOpenLul.IsOpen then
             Items["ColorpickerWindow"].Instance.Visible = true
-            Items["ColorpickerWindow"].Instance.Parent = Library.Holder.Instance
+            Items["ColorpickerWindow"].Instance.Parent = Library:GetCanvasHolder()
             RenderStepped = Library:Connect(RunService.RenderStepped, function()
                 Items["ColorpickerWindow"].Instance.Position = UDim2New(0, Items["ColorpickerButton"].Instance.AbsolutePosition.X, 0, Items["ColorpickerButton"].Instance.AbsolutePosition.Y + Items["ColorpickerButton"].Instance.AbsoluteSize.Y + 5)
             end)
@@ -1945,7 +2202,7 @@ Library.CreateColorpicker = function(self, Data)
             Debounce = false
             Items["ColorpickerWindow"].Instance.Visible = isASubWindowOpenLul.IsOpen
             task.wait(0.2)
-            Items["ColorpickerWindow"].Instance.Parent = not isASubWindowOpenLul.IsOpen and Library.UnusedHolder.Instance or Library.Holder.Instance
+            Items["ColorpickerWindow"].Instance.Parent = not isASubWindowOpenLul.IsOpen and Library.UnusedHolder.Instance or Library:GetCanvasHolder()
         end)
     end
     isASubWindowOpenLul.Get = function()
@@ -3522,7 +3779,7 @@ Library.Window = function(self, Data)
 
         if configHeader.IsOpen then
             Items["ConfigHeaderWindow"].Instance.Visible = true
-            Items["ConfigHeaderWindow"].Instance.Parent = Library.OtherHolder.Instance
+            Items["ConfigHeaderWindow"].Instance.Parent = Library:GetOtherCanvasHolder()
             Items["ConfigHeaderWindow"].Instance.Position = UDim2New(0, Items["ConfigHeader"].Instance.AbsolutePosition.X, 0, Items["ConfigHeader"].Instance.AbsolutePosition.Y + Items["ConfigHeader"].Instance.AbsoluteSize.Y + 5)
 
             for _, v in Library.OpenFrames, nil, nil do
@@ -3571,7 +3828,7 @@ Library.Window = function(self, Data)
             Debounce = false
             Items["ConfigHeaderWindow"].Instance.Visible = configHeader.IsOpen
             task.wait(0.2)
-            Items["ConfigHeaderWindow"].Instance.Parent = not configHeader.IsOpen and Library.UnusedHolder.Instance or Library.OtherHolder.Instance
+            Items["ConfigHeaderWindow"].Instance.Parent = not configHeader.IsOpen and Library.UnusedHolder.Instance or Library:GetOtherCanvasHolder()
             task.wait(0.1)
 
             if configHeader.IsOpen then
@@ -4111,6 +4368,16 @@ end
         end
 
         if Window.IsOpen then
+            if Library.Is3D then
+                Library:Place3DHub(Window)
+                if Library.WorldSurfaceGui then
+                    Library.WorldSurfaceGui.Enabled = true
+                end
+                Items["MainFrame"].Instance.Parent = Library:GetCanvasHolder()
+                if Window._Preview and Window._Preview:GetFrame() then
+                    Window._Preview:GetFrame().Parent = Library:GetCanvasHolder()
+                end
+            end
             Items["MainFrame"].Instance.Visible = true
         end
 
@@ -4134,17 +4401,30 @@ end
             end
         end
 
-        if FadeTween then
-            FadeTween.Tween.Completed:Connect(function()
-                Debounce = false
-                Items["MainFrame"].Instance.Visible = Window.IsOpen
-            end)
-        else
+        local function finishSetOpen()
             Debounce = false
             Items["MainFrame"].Instance.Visible = Window.IsOpen
+            if Library.Is3D and not Window.IsOpen then
+                if Library.WorldSurfaceGui then
+                    Library.WorldSurfaceGui.Enabled = false
+                end
+                if Window._Preview and Window._Preview.Enabled and Window._Preview.KeepWhenHidden and Window._Preview:GetFrame() then
+                    Window._Preview:GetFrame().Parent = Library.Holder.Instance
+                end
+            end
+        end
+
+        if FadeTween then
+            FadeTween.Tween.Completed:Connect(finishSetOpen)
+        else
+            finishSetOpen()
         end
     end
+    Library.ActiveWindow = Window
     Library:Connect(UserInputService.InputBegan, function(Input)
+        if Library._PickingKeybind then
+            return
+        end
         if tostring(Input.KeyCode) == Library.MenuKeybind or tostring(Input.UserInputType) == Library.MenuKeybind then
             Window:SetOpen(not Window.IsOpen)
 
@@ -4213,7 +4493,7 @@ Library.CharacterPreview = function(self, Data)
 
     local Items = {}
     Items["Frame"] = Instances:Create("Frame", {
-        Parent = Library.Holder.Instance,
+        Parent = Library:GetCanvasHolder(),
         Name = "\0",
         Visible = false,
         BackgroundColor3 = Library.Theme.Background,
@@ -4661,9 +4941,10 @@ Library.CharacterPreview = function(self, Data)
 
         if Preview.Dock and Window.Items and Window.Items["MainFrame"] and Window.Items["MainFrame"].Instance then
             local mf = Window.Items["MainFrame"].Instance
-            local uiScale = Library.Holder.Instance:FindFirstChildOfClass("UIScale")
+            local in3D = Library.Is3D and Items["Frame"].Instance.Parent == Library.WorldSurfaceGui
+            local uiScale = (not in3D) and Library.Holder.Instance:FindFirstChildOfClass("UIScale") or nil
             local s = (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
-            local vpSize = CurrentCamera and CurrentCamera.ViewportSize or Vector2New(1920, 1080)
+            local vpSize = in3D and Library.WorldSurfaceGui.CanvasSize or (CurrentCamera and CurrentCamera.ViewportSize or Vector2New(1920, 1080))
             local mfPos = mf.Position
             local mfSize = mf.Size
             local mfX = (mfPos.X.Scale * vpSize.X / s) + mfPos.X.Offset
@@ -5833,7 +6114,7 @@ Toggle.Settings = function(self, Options)
 
         if ToggleSettings.IsOpen then
             Items["SettingsWindow"].Instance.Visible = true
-            Items["SettingsWindow"].Instance.Parent = Library.Holder.Instance
+            Items["SettingsWindow"].Instance.Parent = Library:GetCanvasHolder()
             Items["SettingsWindow"].Instance.Size = UDim2New(0, 295, 0, 0)
             Items["SettingsWindow"].Instance.Position = UDim2New(0, Items["SettingsButton"].Instance.AbsolutePosition.X, 0, Items["SettingsButton"].Instance.AbsolutePosition.Y + Items["SettingsButton"].Instance.AbsoluteSize.Y + 10)
             Items["SettingsWindow"]:Tween(nil, {
@@ -5890,7 +6171,7 @@ Toggle.Settings = function(self, Options)
             Debounce = false
             Items["SettingsWindow"].Instance.Visible = ToggleSettings.IsOpen
             task.wait(0.2)
-            Items["SettingsWindow"].Instance.Parent = not ToggleSettings.IsOpen and Library.UnusedHolder.Instance or Library.Holder.Instance
+            Items["SettingsWindow"].Instance.Parent = not ToggleSettings.IsOpen and Library.UnusedHolder.Instance or Library:GetCanvasHolder()
             task.wait(0.1)
 
             if ToggleSettings.IsOpen then
@@ -7810,13 +8091,13 @@ Library.Sections.Dropdown = function(self, Options)
         Dropdown.IsOpen = IsOpen
         Debounce = true
 
-        local UIScale = Library.Holder.Instance:FindFirstChild("UIScale")
+        local UIScale = (not Library.Is3D) and Library.Holder.Instance:FindFirstChild("UIScale") or nil
         local Scale = UIScale and UIScale.Scale or 1
         local PopW, PopH, PopX, PopY = GetDropdownPopupSize(Scale)
 
         if Dropdown.IsOpen then
             Items["OptionHolder"].Instance.Visible = true
-            Items["OptionHolder"].Instance.Parent = Library.Holder.Instance
+            Items["OptionHolder"].Instance.Parent = Library:GetCanvasHolder()
             Items["OptionHolder"].Instance.Size = UDim2New(0, PopW, 0, 0)
             Items["OptionHolder"].Instance.Position = UDim2New(0, PopX, 0, PopY)
             Items["OptionHolder"]:Tween(nil, {
@@ -7882,12 +8163,12 @@ Library.Sections.Dropdown = function(self, Options)
             Debounce = false
             Items["OptionHolder"].Instance.Visible = Dropdown.IsOpen
             task.wait(0.2)
-            Items["OptionHolder"].Instance.Parent = not Dropdown.IsOpen and Library.UnusedHolder.Instance or Library.Holder.Instance
+            Items["OptionHolder"].Instance.Parent = not Dropdown.IsOpen and Library.UnusedHolder.Instance or Library:GetCanvasHolder()
             task.wait(0.1)
 
             if Dropdown.IsOpen then
                 RenderStepped = Library:Connect(RunService.RenderStepped, function()
-                    local UIScale2 = Library.Holder.Instance:FindFirstChild("UIScale")
+                    local UIScale2 = (not Library.Is3D) and Library.Holder.Instance:FindFirstChild("UIScale") or nil
                     local Scale2 = UIScale2 and UIScale2.Scale or 1
                     local W2, H2, X2, Y2 = GetDropdownPopupSize(Scale2)
 
@@ -8955,8 +9236,11 @@ end
     Keybind.Set = function(self, Key)
         if StringFind(tostring(Key), "Enum") then
             Keybind.Key = tostring(Key)
-
-            local value = StringGSub(StringGSub(Keys[Keybind.Key] or StringGSub(Key.Name == "Backspace" and "None" or Key.Name, "Enum.", "") or "None", "KeyCode.", ""), "UserInputType.", "") or "None"
+            local rawName = (typeof(Key) == "EnumItem" and Key.Name) or Keybind.Key:match("[^%.]+$") or "None"
+            if rawName == "Backspace" then
+                rawName = "None"
+            end
+            local value = StringGSub(StringGSub(Keys[Keybind.Key] or StringGSub(rawName, "Enum.", "") or "None", "KeyCode.", ""), "UserInputType.", "") or "None"
 
             Keybind.Value = value
             Items["KeyButton"].Instance.Text = value
@@ -8970,9 +9254,9 @@ end
                 Library:SafeCall(Keybind.Callback, Keybind.Toggled)
             end
         elseif type(Key) == "table" then
-            local Key = Key.Key == "Backspace" and "None" or Key.Key
+            local rawKey = Key.Key == "Backspace" and "None" or Key.Key
 
-            Keybind.Key = tostring(Key.Key)
+            Keybind.Key = tostring(rawKey)
 
             if Key.Mode then
                 Keybind:SetMode(Key.Mode)
@@ -8980,15 +9264,18 @@ end
                 Keybind:SetMode("Toggle")
             end
 
-            local KeyName = Keys[Keybind.Key] or StringGSub(tostring(Key), "Enum.", "") or Key
-
-            if not (KeyName and StringGSub(StringGSub(KeyName, "KeyCode.", ""), "UserInputType.", "")) then
-            end
-
+            local rawStr = tostring(rawKey)
+            local fallbackName = (typeof(rawKey) == "EnumItem" and rawKey.Name) or rawStr:match("[^%.]+$") or rawStr
+            local KeyName = Keys[Keybind.Key] or StringGSub(fallbackName, "Enum.", "") or fallbackName
             local ShortKeyName = StringGSub(StringGSub(KeyName, "KeyCode.", ""), "UserInputType.", "")
 
             Keybind.Value = ShortKeyName
             Items["KeyButton"].Instance.Text = ShortKeyName
+            Library.Flags[Keybind.Flag] = {
+                Mode = Keybind.Mode,
+                Key = Keybind.Key,
+                Toggled = Keybind.Toggled
+            }
 
             if Keybind.Callback then
                 Library:SafeCall(Keybind.Callback, Keybind.Toggled)
@@ -9010,6 +9297,7 @@ end
     end
     Items["KeyButton"]:Connect("MouseButton1Click", function()
         Keybind.Picking = true
+        Library._PickingKeybind = true
         Items["KeyButton"].Instance.Text = "."
         Library:Thread(function()
             local n2 = 1
@@ -9034,6 +9322,9 @@ end
                 Keybind:Set(input.UserInputType)
             end
 
+            task.defer(function()
+                Library._PickingKeybind = false
+            end)
             connection:Disconnect()
             connection = nil
         end)
@@ -9208,10 +9499,58 @@ Library.CreateSettingsPage = function(self, Window, SettingsPage, ConfigPage)
     ConfigSection:Keybind({
         Name = "Menu keybind",
         Flag = "MenuKeybind",
-        Default = Library.MenuKeybind,
+        Default = Enum.KeyCode.RightControl,
         Mode = "Toggle",
         Callback = function()
-            Library.MenuKeybind = Library.Flags.MenuKeybind.Key
+            if Library.Flags.MenuKeybind and Library.Flags.MenuKeybind.Key and Library.Flags.MenuKeybind.Key ~= "nil" and Library.Flags.MenuKeybind.Key ~= "" then
+                Library.MenuKeybind = Library.Flags.MenuKeybind.Key
+            end
+        end
+    })
+    ConfigSection:Toggle({
+        Name = "3D Floating Hub",
+        Flag = "Menu3D",
+        Default = false,
+        Callback = function(Value)
+            Library:Set3DHub(Window, Value)
+        end
+    })
+    ConfigSection:Slider({
+        Name = "3D Hub Distance",
+        Flag = "Menu3DDist",
+        Default = 6.5,
+        Min = 3.5,
+        Max = 15,
+        Decimals = 0.5,
+        Suffix = " st",
+        Callback = function(Value)
+            Library.Hub3DDistance = Value
+            if Library.Is3D and Window.IsOpen then
+                Library:Place3DHub(Window)
+            end
+        end
+    })
+    ConfigSection:Slider({
+        Name = "3D Hub Scale",
+        Flag = "Menu3DScale",
+        Default = 1.0,
+        Min = 0.6,
+        Max = 1.6,
+        Decimals = 0.05,
+        Suffix = "x",
+        Callback = function(Value)
+            Library.Hub3DScale = Value
+            if Library.Is3D then
+                Library:Place3DHub(Window)
+            end
+        end
+    })
+    ConfigSection:Button({
+        Name = "Recenter 3D Hub",
+        Callback = function()
+            if Library.Is3D then
+                Library:Place3DHub(Window)
+            end
         end
     })
     ConfigSection:Dropdown({
