@@ -388,7 +388,8 @@ local Instances = { } do
         local StartPosition 
     
         local Set = function(Input)
-            local DragDelta = Input.Position - DragStart
+            local pos = Library:GetPointerPos(Input)
+            local DragDelta = pos - Vector2New(DragStart.X, DragStart.Y)
             local NewX = StartPosition.X.Offset + DragDelta.X
             local NewY = StartPosition.Y.Offset + DragDelta.Y
 
@@ -406,7 +407,7 @@ local Instances = { } do
         self:Connect("InputBegan", function(Input)
             if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
                 Dragging = true
-                DragStart = Input.Position
+                DragStart = Library:GetPointerPos(Input)
                 StartPosition = Gui.Position
     
                 if InputChanged then 
@@ -588,113 +589,6 @@ local ConfigFolder = Library.Folders.Configs
 Library.GetFolder = function()
     return ConfigFolder
 end
-Library.GetCanvasHolder = function(self)
-    return (self.Is3D and self.WorldSurfaceGui) or self.Holder.Instance
-end
-Library.GetOtherCanvasHolder = function(self)
-    return (self.Is3D and self.WorldSurfaceGui) or self.OtherHolder.Instance
-end
-Library.Place3DHub = function(self, Window)
-    if not self.WorldPart or not self.WorldPart.Parent then
-        local part = instanceNew("Part")
-        part.Name = "\0"
-        part.Anchored = true
-        part.CanCollide = false
-        part.CanTouch = false
-        part.CanQuery = false
-        part.CastShadow = false
-        part.Transparency = 1
-        local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
-        part.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
-        part.Parent = Workspace
-        self.WorldPart = part
-    else
-        local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
-        self.WorldPart.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
-    end
-
-    if not self.WorldSurfaceGui or not self.WorldSurfaceGui.Parent then
-        local pg = LocalPlayer and LocalPlayer:FindFirstChildOfClass("PlayerGui")
-        local sg = instanceNew("SurfaceGui")
-        sg.Name = "\0"
-        sg.Adornee = self.WorldPart
-        sg.Face = Enum.NormalId.Front
-        sg.Active = true
-        sg.AlwaysOnTop = false
-        sg.LightInfluence = 0
-        sg.MaxDistance = 80
-        sg.ResetOnSpawn = false
-        sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-        sg.CanvasSize = Vector2New(1280, 690)
-        sg.ZIndexBehavior = Enum.ZIndexBehavior.Global
-        sg.Parent = pg or gethui()
-        self.WorldSurfaceGui = sg
-    else
-        self.WorldSurfaceGui.Adornee = self.WorldPart
-    end
-
-    local cam = Workspace.CurrentCamera
-    local char = LocalPlayer and LocalPlayer.Character
-    local root = char and (char:FindFirstChild("HumanoidRootPart") or char.PrimaryPart)
-    local origin = (root and root.Position) or (cam and cam.CFrame.Position) or Vector3New(0, 5, 0)
-    local lookVec = (root and root.CFrame.LookVector) or (cam and cam.CFrame.LookVector) or Vector3New(0, 0, -1)
-    local flatLook = Vector3New(lookVec.X, 0, lookVec.Z)
-    if flatLook.Magnitude < 0.05 then
-        flatLook = Vector3New(0, 0, -1)
-    else
-        flatLook = flatLook.Unit
-    end
-    local dist = MathClamp(tonumber(self.Hub3DDistance) or 6.5, 3, 18)
-    local hubPos = origin + flatLook * dist + Vector3New(0, 0.85, 0)
-    local viewerPos = Vector3New(origin.X, hubPos.Y, origin.Z)
-    self.WorldPart.CFrame = CFrame.lookAt(hubPos, viewerPos)
-end
-Library.Set3DHub = function(self, Window, Enabled)
-    Enabled = Enabled == true
-    local targetWin = Window or self.ActiveWindow
-    if not targetWin or not targetWin.Items or not targetWin.Items["MainFrame"] then
-        self.Is3D = Enabled
-        return
-    end
-
-    for _, v in Library.OpenFrames, nil, nil do
-        pcall(function() v:SetOpen(false) end)
-    end
-    if targetWin.ConfigHeader then
-        pcall(function() targetWin.ConfigHeader:SetOpen(false) end)
-    end
-
-    self.Is3D = Enabled
-    local mf = targetWin.Items["MainFrame"].Instance
-
-    if Enabled then
-        if not targetWin._2DPos then
-            targetWin._2DPos = mf.Position
-        end
-        self:Place3DHub(targetWin)
-        self.WorldSurfaceGui.Enabled = targetWin.IsOpen
-        mf.Parent = self.WorldSurfaceGui
-        local previewOn = targetWin._Preview and targetWin._Preview.Enabled
-        local xPos = previewOn and 74 or 207
-        mf.Position = UDim2FromOffset(xPos, 105)
-        if targetWin._Preview and targetWin._Preview:GetFrame() then
-            local pf = targetWin._Preview:GetFrame()
-            pf.Parent = (targetWin.IsOpen or not targetWin._Preview.KeepWhenHidden) and self.WorldSurfaceGui or self.Holder.Instance
-        end
-    else
-        mf.Parent = self.Holder.Instance
-        if targetWin._2DPos then
-            mf.Position = targetWin._2DPos
-            targetWin._2DPos = nil
-        end
-        if targetWin._Preview and targetWin._Preview:GetFrame() then
-            targetWin._Preview:GetFrame().Parent = self.Holder.Instance
-        end
-        if self.WorldSurfaceGui then
-            self.WorldSurfaceGui.Enabled = false
-        end
-    end
-end
 
 local CustomFont = { } do
     function CustomFont:New(Name, Weight, Style, Data)
@@ -836,14 +730,16 @@ Library.Place3DHub = function(self, Window)
         part.Anchored = true
         part.CanCollide = false
         part.CanTouch = false
-        part.CanQuery = false
+        part.CanQuery = true
         part.CastShadow = false
+        part.CollisionGroup = "Default"
         part.Transparency = 1
         local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
         part.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
         part.Parent = Workspace
         self.WorldPart = part
     else
+        self.WorldPart.CanQuery = true
         local sc = MathClamp(tonumber(self.Hub3DScale) or 1.0, 0.5, 2.0)
         self.WorldPart.Size = Vector3New(12.8 * sc, 6.9 * sc, 0.08)
     end
@@ -857,15 +753,17 @@ Library.Place3DHub = function(self, Window)
         sg.Active = true
         sg.AlwaysOnTop = false
         sg.LightInfluence = 0
-        sg.MaxDistance = 80
+        sg.MaxDistance = 250
         sg.ResetOnSpawn = false
         sg.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
         sg.CanvasSize = Vector2New(1280, 690)
-        sg.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        pcall(function() sg.ToolPunchThroughDistance = 0 end)
         sg.Parent = pg or gethui()
         self.WorldSurfaceGui = sg
     else
         self.WorldSurfaceGui.Adornee = self.WorldPart
+        self.WorldSurfaceGui.Active = true
     end
 
     local cam = Workspace.CurrentCamera
@@ -880,7 +778,7 @@ Library.Place3DHub = function(self, Window)
         flatLook = flatLook.Unit
     end
     local dist = MathClamp(tonumber(self.Hub3DDistance) or 6.5, 3, 18)
-    local hubPos = origin + flatLook * dist + Vector3New(0, 0.85, 0)
+    local hubPos = origin + flatLook * dist + Vector3New(0, 1.35, 0)
     local viewerPos = Vector3New(origin.X, hubPos.Y, origin.Z)
     self.WorldPart.CFrame = CFrame.lookAt(hubPos, viewerPos)
 end
@@ -1141,6 +1039,32 @@ Library.ChangeTheme = function(self, Theme, Color)
         end
     end
 end
+    Library.GetPointerPos = function(self, Input)
+        if Library.Is3D and Library.WorldSurfaceGui and Library.WorldPart and Library.WorldPart.Parent then
+            local cam = Workspace.CurrentCamera
+            if cam then
+                local ml = UserInputService:GetMouseLocation()
+                local ray = cam:ViewportPointToRay(ml.X, ml.Y)
+                local cf = Library.WorldPart.CFrame
+                local n = cf.LookVector
+                local denom = ray.Direction:Dot(n)
+                if MathAbs(denom) > 1e-5 then
+                    local t = (cf.Position - ray.Origin):Dot(n) / denom
+                    if t > 0 then
+                        local hit = ray.Origin + ray.Direction * t
+                        local lp = cf:PointToObjectSpace(hit)
+                        local sz = Library.WorldPart.Size
+                        local cs = Library.WorldSurfaceGui.CanvasSize
+                        local u = MathClamp(0.5 - (lp.X / sz.X), 0, 1)
+                        local v = MathClamp(0.5 - (lp.Y / sz.Y), 0, 1)
+                        return Vector2New(u * cs.X, v * cs.Y)
+                    end
+                end
+            end
+        end
+        return Input.Position
+    end
+
     Library.IsMouseOverFrame = function(self, Frame)
         Frame = Frame.Instance
 
@@ -1236,6 +1160,13 @@ Library.GetCalculatedRayPosition = function(self, Origin, Normal, RayOrigin, Ray
 end
 
     Library:Connect(RunService.RenderStepped, function()
+        if Library and Library.Is3D then
+            DepthOfField.Instance.Enabled = false
+            BlockMesh.Instance.Offset = Vector3New(0, 0, 0)
+            BlockMesh.Instance.Scale = Vector3New(0, 0, 0)
+            return
+        end
+        DepthOfField.Instance.Enabled = true
         if Window.IsOpen then
             if Item.Visible then
                 DepthOfField:Tween(nil, {NearIntensity = 1})
@@ -1933,6 +1864,8 @@ Library.CreateColorpicker = function(self, Data)
             end
         end
 
+        Items["OptionHolder"].Instance.ZIndex = IsOpen and 120 or 1
+
         FadeTween.Tween.Completed:Connect(function()
             Debounce = false
             Items["OptionHolder"].Instance.Visible = ColorFormatDropdown.IsOpen
@@ -2198,6 +2131,8 @@ Library.CreateColorpicker = function(self, Data)
             end
         end
 
+        Items["ColorpickerWindow"].Instance.ZIndex = IsOpen and 125 or 1
+
         FadeTween.Tween.Completed:Connect(function()
             Debounce = false
             Items["ColorpickerWindow"].Instance.Visible = isASubWindowOpenLul.IsOpen
@@ -2270,14 +2205,15 @@ Library.CreateColorpicker = function(self, Data)
     isASubWindowOpenLul.SlidePalette = function(self, Input)
         if Input then
             if Debounce then
-                local saturation = MathClamp(1 - (Input.Position.X - Items["Palette"].Instance.AbsolutePosition.X) / Items["Palette"].Instance.AbsoluteSize.X, 0, 1)
-                local value = MathClamp(1 - (Input.Position.Y - Items["Palette"].Instance.AbsolutePosition.Y) / Items["Palette"].Instance.AbsoluteSize.Y, 0, 1)
+                local pos = Library:GetPointerPos(Input)
+                local saturation = MathClamp(1 - (pos.X - Items["Palette"].Instance.AbsolutePosition.X) / Items["Palette"].Instance.AbsoluteSize.X, 0, 1)
+                local value = MathClamp(1 - (pos.Y - Items["Palette"].Instance.AbsolutePosition.Y) / Items["Palette"].Instance.AbsoluteSize.Y, 0, 1)
 
                 isASubWindowOpenLul.Saturation = saturation
                 isASubWindowOpenLul.Value = value
 
-                local PaletteX = MathClamp((Input.Position.X - Items["Palette"].Instance.AbsolutePosition.X) / Items["Palette"].Instance.AbsoluteSize.X, 0, 0.975)
-                local PaletteY = MathClamp((Input.Position.Y - Items["Palette"].Instance.AbsolutePosition.Y) / Items["Palette"].Instance.AbsoluteSize.Y, 0, 0.975)
+                local PaletteX = MathClamp((pos.X - Items["Palette"].Instance.AbsolutePosition.X) / Items["Palette"].Instance.AbsoluteSize.X, 0, 0.975)
+                local PaletteY = MathClamp((pos.Y - Items["Palette"].Instance.AbsolutePosition.Y) / Items["Palette"].Instance.AbsoluteSize.Y, 0, 0.975)
 
                 Items["PaletteDragger"]:Tween(TweenInfo.new(Library.Tween.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                     Position = UDim2New(PaletteX, 0, PaletteY, 0)
@@ -2291,9 +2227,10 @@ Library.CreateColorpicker = function(self, Data)
     isASubWindowOpenLul.SlideHue = function(self, Input)
         if Input then
             if Debounce then
-                isASubWindowOpenLul.Hue = MathClamp((Input.Position.X - Items["Hue"].Instance.AbsolutePosition.X) / Items["Hue"].Instance.AbsoluteSize.X, 0, 1)
+                local pos = Library:GetPointerPos(Input)
+                isASubWindowOpenLul.Hue = MathClamp((pos.X - Items["Hue"].Instance.AbsolutePosition.X) / Items["Hue"].Instance.AbsoluteSize.X, 0, 1)
 
-                local HuePosition = MathClamp((Input.Position.X - Items["Hue"].Instance.AbsolutePosition.X) / Items["Hue"].Instance.AbsoluteSize.X, 0, 0.975)
+                local HuePosition = MathClamp((pos.X - Items["Hue"].Instance.AbsolutePosition.X) / Items["Hue"].Instance.AbsoluteSize.X, 0, 0.975)
 
                 Items["HueDragger"]:Tween(TweenInfo.new(Library.Tween.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                     Position = UDim2New(HuePosition, 0, 0.5, 0)
@@ -2307,9 +2244,10 @@ Library.CreateColorpicker = function(self, Data)
     isASubWindowOpenLul.SlideAlpha = function(self, Input)
         if Input then
             if Debounce then
-                isASubWindowOpenLul.Alpha = MathClamp((Input.Position.X - Items["Alpha"].Instance.AbsolutePosition.X) / Items["Alpha"].Instance.AbsoluteSize.X, 0, 1)
+                local pos = Library:GetPointerPos(Input)
+                isASubWindowOpenLul.Alpha = MathClamp((pos.X - Items["Alpha"].Instance.AbsolutePosition.X) / Items["Alpha"].Instance.AbsoluteSize.X, 0, 1)
 
-                local AlphaPosition = MathClamp((Input.Position.X - Items["Alpha"].Instance.AbsolutePosition.X) / Items["Alpha"].Instance.AbsoluteSize.X, 0, 0.975)
+                local AlphaPosition = MathClamp((pos.X - Items["Alpha"].Instance.AbsolutePosition.X) / Items["Alpha"].Instance.AbsoluteSize.X, 0, 0.975)
 
                 Items["AlphaDragger"]:Tween(TweenInfo.new(Library.Tween.Time, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
                     Position = UDim2New(AlphaPosition, 0, 0.5, 0)
@@ -6167,6 +6105,8 @@ Toggle.Settings = function(self, Options)
             end
         end
 
+        Items["SettingsWindow"].Instance.ZIndex = IsOpen and 120 or 1
+
         FadeTween.Tween.Completed:Connect(function()
             Debounce = false
             Items["SettingsWindow"].Instance.Visible = ToggleSettings.IsOpen
@@ -6770,7 +6710,8 @@ Library.Sections.Slider = function(self, Data)
     Items["RealSlider"]:Connect("InputBegan", function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
             Slider.Sliding = true
-            Slider:Set((Slider.Max - Slider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + Slider.Min)
+            local pos = Library:GetPointerPos(Input)
+            Slider:Set((Slider.Max - Slider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + Slider.Min)
 
             if connection then
                 return
@@ -6787,7 +6728,8 @@ Library.Sections.Slider = function(self, Data)
     end)
     Library:Connect(UserInputService.InputChanged, function(Input)
         if (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) and Slider.Sliding then
-            Slider:Set((Slider.Max - Slider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + Slider.Min)
+            local pos = Library:GetPointerPos(Input)
+            Slider:Set((Slider.Max - Slider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + Slider.Min)
         end
     end)
     Items["Value"]:Connect("Focused", function()
@@ -7166,7 +7108,8 @@ Library.Sections.TextSlider = function(self, Data)
     Items["RealSlider"]:Connect("InputBegan", function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
             TextSlider.Sliding = true
-            TextSlider:Set((TextSlider.Max - TextSlider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + TextSlider.Min)
+            local pos = Library:GetPointerPos(Input)
+            TextSlider:Set((TextSlider.Max - TextSlider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + TextSlider.Min)
 
             if connection then
                 return
@@ -7183,7 +7126,8 @@ Library.Sections.TextSlider = function(self, Data)
     end)
     Library:Connect(UserInputService.InputChanged, function(Input)
         if (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) and TextSlider.Sliding then
-            TextSlider:Set((TextSlider.Max - TextSlider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + TextSlider.Min)
+            local pos = Library:GetPointerPos(Input)
+            TextSlider:Set((TextSlider.Max - TextSlider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + TextSlider.Min)
         end
     end)
     Items["Value"]:Connect("Focused", function()
@@ -7605,7 +7549,8 @@ Library.Sections.RangedSlider = function(self, Data)
 
     Items["RealSlider"]:Connect("InputBegan", function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-            local NewValue = (RangedSlider.Max - RangedSlider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + RangedSlider.Min
+            local pos = Library:GetPointerPos(Input)
+            local NewValue = (RangedSlider.Max - RangedSlider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + RangedSlider.Min
 
             if MathAbs(NewValue - RangedSlider.Value.Min) < MathAbs(NewValue - RangedSlider.Value.Max) then
                 RangedSlider.SlidingMin = true
@@ -7637,15 +7582,16 @@ Library.Sections.RangedSlider = function(self, Data)
     end)
     Library:Connect(UserInputService.InputChanged, function(Input)
         if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
+            local pos = Library:GetPointerPos(Input)
             if RangedSlider.SlidingMin then
                 RangedSlider:Set({
-                    Min = (RangedSlider.Max - RangedSlider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + RangedSlider.Min,
+                    Min = (RangedSlider.Max - RangedSlider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + RangedSlider.Min,
                     Max = RangedSlider.Value.Max
                 })
             elseif RangedSlider.SlidingMax then
                 RangedSlider:Set({
                     Min = RangedSlider.Value.Min,
-                    Max = (RangedSlider.Max - RangedSlider.Min) * ((Input.Position.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + RangedSlider.Min
+                    Max = (RangedSlider.Max - RangedSlider.Min) * ((pos.X - Items["RealSlider"].Instance.AbsolutePosition.X) / Items["RealSlider"].Instance.AbsoluteSize.X) + RangedSlider.Min
                 })
             end
         end
@@ -8158,6 +8104,8 @@ Library.Sections.Dropdown = function(self, Options)
                 end
             end
         end
+
+        Items["OptionHolder"].Instance.ZIndex = IsOpen and 120 or 1
 
         FadeTween.Tween.Completed:Connect(function()
             Debounce = false
