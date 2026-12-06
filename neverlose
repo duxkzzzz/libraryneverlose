@@ -431,6 +431,17 @@ local Instances = { } do
                 end
             end
         end)
+
+        Library:Connect(UserInputService.InputEnded, function(Input)
+            if not Dragging then return end
+            if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+                Dragging = false
+                if InputChanged then
+                    InputChanged:Disconnect()
+                    InputChanged = nil
+                end
+            end
+        end)
     
         return Dragging
     end
@@ -1068,7 +1079,7 @@ end
                 end
             end
         end
-        return Input.Position
+        return Vector2New(Input.Position.X, Input.Position.Y)
     end
 
     Library.IsMouseOverFrame = function(self, Frame)
@@ -4504,10 +4515,22 @@ Library.CreateMascot = function(self, Window)
     local hintCorner = instanceNew("UICorner", hint)
     hintCorner.CornerRadius = UDimNew(0, 6)
 
+    local dragBtn = instanceNew("TextButton", frame)
+    dragBtn.Name = "MascotDragBtn"
+    dragBtn.Size = UDim2New(1, 0, 1, 0)
+    dragBtn.BackgroundTransparency = 1
+    dragBtn.BorderSizePixel = 0
+    dragBtn.Text = ""
+    dragBtn.AutoButtonColor = false
+    dragBtn.Active = false
+    dragBtn.Visible = false
+    dragBtn.ZIndex = 205
+
     Mascot.Frame = frame
     Mascot.Image = img
     Mascot.Stroke = dragStroke
     Mascot.Hint = hint
+    Mascot.DragButton = dragBtn
 
     function Mascot:ShouldShow()
         if not self.Enabled then return false end
@@ -4525,8 +4548,10 @@ Library.CreateMascot = function(self, Window)
         frame.Position = UDim2New(0, mf.Position.X.Offset + self.OffsetX, 0, mf.Position.Y.Offset + self.OffsetY)
         local vis = Window.IsOpen and self:ShouldShow()
         frame.Visible = vis
-        frame.Active = self.DragEnabled == true
-        pcall(function() frame.Interactable = (self.DragEnabled == true) end)
+        frame.Active = false
+        pcall(function() frame.Interactable = false end)
+        dragBtn.Visible = vis and (self.DragEnabled == true)
+        dragBtn.Active = vis and (self.DragEnabled == true)
         dragStroke.Transparency = self.DragEnabled and 0.25 or 1
         hint.Visible = (self.DragEnabled == true) and (self.ResolvedImage == "")
         if vis then
@@ -4657,43 +4682,50 @@ Library.CreateMascot = function(self, Window)
     -- Draggable around the hub (2D and 3D Hub!)
     local dragging = false
     local dragStart, startX, startY
-    local inputChangedConn
 
-    Library:Connect(frame.InputBegan, function(Input)
+    local function getMascotPointer(Input)
+        if Library.Is3D and Input then
+            return Library:GetPointerPos(Input)
+        end
+        return UserInputService:GetMouseLocation()
+    end
+
+    local function beginDrag(Input)
+        if not Mascot.DragEnabled then return end
+        dragging = true
+        dragStart = getMascotPointer(Input)
+        startX = Mascot.OffsetX
+        startY = Mascot.OffsetY
+    end
+
+    local function endDrag()
+        if not dragging then return end
+        dragging = false
+        if Library.SetFlags["Mascot_PosX"] then
+            Library.Flags["Mascot_PosX"] = MathRound(Mascot.OffsetX)
+            pcall(Library.SetFlags["Mascot_PosX"], Mascot.OffsetX)
+        end
+        if Library.SetFlags["Mascot_PosY"] then
+            Library.Flags["Mascot_PosY"] = MathRound(Mascot.OffsetY)
+            pcall(Library.SetFlags["Mascot_PosY"], Mascot.OffsetY)
+        end
+    end
+
+    Library:Connect(dragBtn.MouseButton1Down, function()
+        beginDrag(nil)
+    end)
+
+    Library:Connect(dragBtn.InputBegan, function(Input)
         if not Mascot.DragEnabled then return end
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = Library:GetPointerPos(Input)
-            startX = Mascot.OffsetX
-            startY = Mascot.OffsetY
-            if inputChangedConn then
-                inputChangedConn:Disconnect()
-                inputChangedConn = nil
-            end
-            inputChangedConn = Input.Changed:Connect(function()
-                if Input.UserInputState == Enum.UserInputState.End then
-                    dragging = false
-                    if inputChangedConn then
-                        inputChangedConn:Disconnect()
-                        inputChangedConn = nil
-                    end
-                    if Library.SetFlags["Mascot_PosX"] then
-                        Library.Flags["Mascot_PosX"] = MathRound(Mascot.OffsetX)
-                        pcall(Library.SetFlags["Mascot_PosX"], Mascot.OffsetX)
-                    end
-                    if Library.SetFlags["Mascot_PosY"] then
-                        Library.Flags["Mascot_PosY"] = MathRound(Mascot.OffsetY)
-                        pcall(Library.SetFlags["Mascot_PosY"], Mascot.OffsetY)
-                    end
-                end
-            end)
+            beginDrag(Input)
         end
     end)
 
     Library:Connect(UserInputService.InputChanged, function(Input)
         if not dragging or not Mascot.DragEnabled then return end
         if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-            local pos = Library:GetPointerPos(Input)
+            local pos = getMascotPointer(Input)
             if pos and dragStart then
                 local delta = pos - dragStart
                 Mascot.OffsetX = MathClamp(MathRound(startX + delta.X), -300, 1100)
@@ -4706,11 +4738,7 @@ Library.CreateMascot = function(self, Window)
     Library:Connect(UserInputService.InputEnded, function(Input)
         if not dragging then return end
         if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-            if inputChangedConn then
-                inputChangedConn:Disconnect()
-                inputChangedConn = nil
-            end
+            endDrag()
         end
     end)
 
