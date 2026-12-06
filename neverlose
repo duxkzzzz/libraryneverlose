@@ -2975,7 +2975,7 @@ Library.Window = function(self, Data)
             Name = "\0",
             BorderColor3 = FromRGB(0, 0, 0),
             BackgroundTransparency = 1,
-            Position = UDim2New(0, 180, 0, -5),
+            Position = UDim2New(0, 180, 0, 120),
             Size = UDim2New(0, 865, 0, 480),
             BorderSizePixel = 0,
             BackgroundColor3 = FromRGB(13, 17, 18)
@@ -4416,11 +4416,48 @@ Library.CreateMascot = function(self, Window)
         DragEnabled = false,
         Path = "",
         ResolvedImage = "",
+        FolderName = "NeverloseDux",
+        FolderItems = { "None" },
         Size = 150,
         Opacity = 100,
         OffsetX = 125,
         OffsetY = 18,
     }
+
+    local function ensureFolder()
+        pcall(function()
+            if type(makefolder) == "function" then
+                if type(isfolder) ~= "function" or not isfolder(Mascot.FolderName) then
+                    makefolder(Mascot.FolderName)
+                end
+            end
+        end)
+    end
+
+    function Mascot:ScanFolder()
+        ensureFolder()
+        local items = { "None" }
+        if type(listfiles) == "function" then
+            local ok, files = pcall(listfiles, Mascot.FolderName)
+            if ok and type(files) == "table" then
+                local found = {}
+                for _, f in ipairs(files) do
+                    local norm = tostring(f):gsub("\\", "/")
+                    local base = norm:match("([^/]+)$") or norm
+                    local lo = string.lower(base)
+                    if lo:match("%.png$") or lo:match("%.jpe?g$") or lo:match("%.webp$") or lo:match("%.bmp$") or lo:match("%.gif$") then
+                        found[#found + 1] = base
+                    end
+                end
+                table.sort(found, function(a, b) return string.lower(a) < string.lower(b) end)
+                for _, base in ipairs(found) do
+                    items[#items + 1] = base
+                end
+            end
+        end
+        self.FolderItems = items
+        return items
+    end
 
     local frame = instanceNew("Frame")
     frame.Name = "VH_HubMascot"
@@ -4479,7 +4516,7 @@ Library.CreateMascot = function(self, Window)
     end
 
     function Mascot:Sync()
-        if not frame or not frame.Parent and not mf.Parent then return end
+        if not frame or (not frame.Parent and not mf.Parent) then return end
         local targetParent = mf.Parent or Library.Holder.Instance
         if targetParent and frame.Parent ~= targetParent then
             frame.Parent = targetParent
@@ -4489,6 +4526,7 @@ Library.CreateMascot = function(self, Window)
         local vis = Window.IsOpen and self:ShouldShow()
         frame.Visible = vis
         frame.Active = self.DragEnabled == true
+        pcall(function() frame.Interactable = (self.DragEnabled == true) end)
         dragStroke.Transparency = self.DragEnabled and 0.25 or 1
         hint.Visible = (self.DragEnabled == true) and (self.ResolvedImage == "")
         if vis then
@@ -4508,7 +4546,7 @@ Library.CreateMascot = function(self, Window)
         loadGen += 1
         local myGen = loadGen
 
-        if rawPath == "" then
+        if rawPath == "" or rawPath == "None" then
             self.ResolvedImage = ""
             img.Image = ""
             self:Sync()
@@ -4521,8 +4559,9 @@ Library.CreateMascot = function(self, Window)
                 local okHttp, body = pcall(function() return game:HttpGet(rawPath) end)
                 if myGen ~= loadGen then return end
                 if okHttp and type(body) == "string" and #body > 0 and type(writefile) == "function" then
-                    local ext = lower:match("%.(png|jpg|jpeg|webp|bmp)") or "png"
-                    local cacheName = "vh_mascot_url." .. ext
+                    ensureFolder()
+                    local ext = lower:match("%.(png|jpg|jpeg|webp|bmp|gif)") or "png"
+                    local cacheName = self.FolderName .. "/vh_mascot_url." .. ext
                     local okW = pcall(writefile, cacheName, body)
                     local gca = getCustomAssetFn()
                     if okW and gca then
@@ -4554,34 +4593,24 @@ Library.CreateMascot = function(self, Window)
             return
         end
 
-        -- Local file path (workspace-relative or full path via readfile + cache)
         local gca = getCustomAssetFn()
-        if gca then
-            local norm = rawPath:gsub("\\", "/")
-            local okDirect, directUri = pcall(function()
-                if type(isfile) == "function" then
-                    if isfile(rawPath) then return gca(rawPath) end
-                    if isfile(norm) then return gca(norm) end
-                end
-                return gca(rawPath)
-            end)
-            if okDirect and type(directUri) == "string" and directUri ~= "" then
-                self.ResolvedImage = directUri
-                img.Image = directUri
-                self:Sync()
-                return
-            end
+        if not gca then return end
 
+        -- If user gave an absolute Windows path (C:\...), never call getcustomasset directly on it;
+        -- safely copy via readfile into NeverloseDux if accessible, otherwise ignore cleanly.
+        if rawPath:match("^[A-Za-z]:[\\/]") then
+            local norm = rawPath:gsub("\\", "/")
+            local base = norm:match("([^/]+)$") or "custom.png"
             if type(readfile) == "function" and type(writefile) == "function" then
                 local okR, bytes = pcall(readfile, rawPath)
-                if not okR or type(bytes) ~= "string" or #bytes == 0 then
+                if (not okR or type(bytes) ~= "string" or #bytes == 0) then
                     okR, bytes = pcall(readfile, norm)
                 end
                 if okR and type(bytes) == "string" and #bytes > 0 then
-                    local ext = lower:match("%.(png|jpg|jpeg|webp|bmp)") or "png"
-                    local cacheName = "vh_mascot_local." .. ext
-                    if pcall(writefile, cacheName, bytes) then
-                        local okC, uri = pcall(gca, cacheName)
+                    ensureFolder()
+                    local dest = self.FolderName .. "/" .. base
+                    if pcall(writefile, dest, bytes) then
+                        local okC, uri = pcall(gca, dest)
                         if okC and type(uri) == "string" and uri ~= "" then
                             self.ResolvedImage = uri
                             img.Image = uri
@@ -4591,12 +4620,30 @@ Library.CreateMascot = function(self, Window)
                     end
                 end
             end
+            Library:Notification("Coloque a imagem na pasta workspace/" .. self.FolderName, "83016346682572", FromRGB(255, 165, 80), 4)
+            return
         end
 
-        -- Fallback: treat as raw Asset URI if local lookup did not match
-        self.ResolvedImage = rawPath
-        img.Image = rawPath
-        self:Sync()
+        -- Try NeverloseDux/<file> first, then relative path
+        ensureFolder()
+        local candidates = {
+            self.FolderName .. "/" .. rawPath,
+            rawPath,
+            rawPath:gsub("\\", "/"),
+        }
+        for _, cand in ipairs(candidates) do
+            if type(isfile) ~= "function" then break end
+            local okIs, exists = pcall(isfile, cand)
+            if okIs and exists then
+                local okA, uri = pcall(gca, cand)
+                if okA and type(uri) == "string" and uri ~= "" then
+                    self.ResolvedImage = uri
+                    img.Image = uri
+                    self:Sync()
+                    return
+                end
+            end
+        end
     end
 
     -- Follow MainFrame movement & parent changes (2D <-> 3D)
@@ -4656,15 +4703,21 @@ Library.CreateMascot = function(self, Window)
         end
     end)
 
-    -- Auto-detect mascot.png if present in executor workspace
-    if type(isfile) == "function" then
-        for _, cand in ipairs({ "mascot.png", "shitaro_mascot.png", "assets/mascot.png" }) do
-            local okF, exists = pcall(isfile, cand)
-            if okF and exists then
-                Mascot:SetImage(cand)
-                break
+    Library:Connect(UserInputService.InputEnded, function(Input)
+        if not dragging then return end
+        if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+            if inputChangedConn then
+                inputChangedConn:Disconnect()
+                inputChangedConn = nil
             end
         end
+    end)
+
+    -- Create NeverloseDux folder & scan images on startup
+    local initItems = Mascot:ScanFolder()
+    if #initItems > 1 then
+        Mascot:SetImage(initItems[2])
     end
 
     Mascot:Sync()
@@ -10036,20 +10089,36 @@ Library.CreateSettingsPage = function(self, Window, SettingsPage, ConfigPage)
             end
         })
         MascotSection.IsFirstElement = false
-        MascotSection:Textbox({
-            Name = "Image Path / ID",
-            Flag = "Mascot_Path",
-            Default = M.Path,
-            Placeholder = "mascot.png / ID / URL",
-            Finished = false,
+        local mascotDrop = MascotSection:Dropdown({
+            Name = "Image (NeverloseDux)",
+            Flag = "Mascot_File",
+            Items = M:ScanFolder(),
+            Default = (#M.FolderItems > 1 and M.FolderItems[2]) or "None",
+            Multi = false,
             Callback = function(Value)
                 M:SetImage(Value)
             end
         })
         MascotSection:Button({
-            Name = "Apply Image Path",
+            Name = "Refresh NeverloseDux Images",
             Callback = function()
-                M:SetImage(Library.Flags.Mascot_Path or M.Path)
+                local items = M:ScanFolder()
+                if mascotDrop and mascotDrop.Refresh then
+                    mascotDrop:Refresh(items)
+                end
+                Library:Notification(string.format("NeverloseDux: %d imagem(ns)", math.max(0, #items - 1)), "107463660077553", FromRGB(0, 255, 170), 3)
+            end
+        })
+        MascotSection:Textbox({
+            Name = "Custom ID / URL",
+            Flag = "Mascot_Path",
+            Default = "",
+            Placeholder = "rbxassetid://... / URL",
+            Finished = true,
+            Callback = function(Value)
+                if Value and Value ~= "" then
+                    M:SetImage(Value)
+                end
             end
         })
         MascotSection:Toggle({
