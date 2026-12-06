@@ -4498,6 +4498,7 @@ Library.CreateMascot = function(self, Window)
     img.ScaleType = Enum.ScaleType.Fit
     img.Image = ""
     img.ImageTransparency = 0
+    img.Active = false
     img.ZIndex = 201
 
     local hint = instanceNew("TextLabel", frame)
@@ -4510,6 +4511,7 @@ Library.CreateMascot = function(self, Window)
     hint.TextColor3 = FromRGB(235, 240, 245)
     hint.TextSize = 12
     hint.FontFace = Library.Font
+    hint.Active = false
     hint.Visible = false
     hint.ZIndex = 202
     local hintCorner = instanceNew("UICorner", hint)
@@ -4525,6 +4527,7 @@ Library.CreateMascot = function(self, Window)
     dragBtn.Active = false
     dragBtn.Visible = false
     dragBtn.ZIndex = 205
+    pcall(function() dragBtn.Interactable = false end)
 
     Mascot.Frame = frame
     Mascot.Image = img
@@ -4547,11 +4550,13 @@ Library.CreateMascot = function(self, Window)
         frame.Size = UDim2New(0, self.Size, 0, self.Size)
         frame.Position = UDim2New(0, mf.Position.X.Offset + self.OffsetX, 0, mf.Position.Y.Offset + self.OffsetY)
         local vis = Window.IsOpen and self:ShouldShow()
+        local canDrag = vis and (self.DragEnabled == true)
         frame.Visible = vis
         frame.Active = false
-        pcall(function() frame.Interactable = false end)
-        dragBtn.Visible = vis and (self.DragEnabled == true)
-        dragBtn.Active = vis and (self.DragEnabled == true)
+        pcall(function() frame.Interactable = true end)
+        dragBtn.Visible = canDrag
+        dragBtn.Active = canDrag
+        pcall(function() dragBtn.Interactable = canDrag end)
         dragStroke.Transparency = self.DragEnabled and 0.25 or 1
         hint.Visible = (self.DragEnabled == true) and (self.ResolvedImage == "")
         if vis then
@@ -4684,14 +4689,32 @@ Library.CreateMascot = function(self, Window)
     local dragStart, startX, startY
 
     local function getMascotPointer(Input)
-        if Library.Is3D and Input then
+        if Library.Is3D then
             return Library:GetPointerPos(Input)
         end
         return UserInputService:GetMouseLocation()
     end
 
+    local function getHolderScale()
+        if Library.Is3D then return 1 end
+        local uiScale = Library.Holder and Library.Holder.Instance and Library.Holder.Instance:FindFirstChildOfClass("UIScale")
+        return (uiScale and uiScale.Scale > 0) and uiScale.Scale or 1
+    end
+
+    local function updateDragPos(Input)
+        if not dragging or not Mascot.DragEnabled then return end
+        local pos = getMascotPointer(Input)
+        if pos and dragStart then
+            local sc = getHolderScale()
+            local delta = (pos - dragStart) / sc
+            Mascot.OffsetX = MathClamp(MathRound(startX + delta.X), -300, 1100)
+            Mascot.OffsetY = MathClamp(MathRound(startY + delta.Y), -250, 650)
+            Mascot:Sync()
+        end
+    end
+
     local function beginDrag(Input)
-        if not Mascot.DragEnabled then return end
+        if not Mascot.DragEnabled or dragging then return end
         dragging = true
         dragStart = getMascotPointer(Input)
         startX = Mascot.OffsetX
@@ -4725,14 +4748,17 @@ Library.CreateMascot = function(self, Window)
     Library:Connect(UserInputService.InputChanged, function(Input)
         if not dragging or not Mascot.DragEnabled then return end
         if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
-            local pos = getMascotPointer(Input)
-            if pos and dragStart then
-                local delta = pos - dragStart
-                Mascot.OffsetX = MathClamp(MathRound(startX + delta.X), -300, 1100)
-                Mascot.OffsetY = MathClamp(MathRound(startY + delta.Y), -250, 650)
-                Mascot:Sync()
-            end
+            updateDragPos(Input)
         end
+    end)
+
+    Library:Connect(RunService.RenderStepped, function()
+        if not dragging then return end
+        if not Mascot.DragEnabled or not Window.IsOpen or not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+            endDrag()
+            return
+        end
+        updateDragPos(nil)
     end)
 
     Library:Connect(UserInputService.InputEnded, function(Input)
