@@ -809,10 +809,13 @@ Library.Set3DHub = function(self, Window, Enabled)
         mf.Parent = self.WorldSurfaceGui
         local previewOn = targetWin._Preview and targetWin._Preview.Enabled
         local xPos = previewOn and 74 or 207
-        mf.Position = UDim2FromOffset(xPos, 105)
+        mf.Position = UDim2FromOffset(xPos, 170)
         if targetWin._Preview and targetWin._Preview:GetFrame() then
             local pf = targetWin._Preview:GetFrame()
             pf.Parent = (targetWin.IsOpen or not targetWin._Preview.KeepWhenHidden) and self.WorldSurfaceGui or self.Holder.Instance
+        end
+        if targetWin._Mascot and targetWin._Mascot.Sync then
+            targetWin._Mascot:Sync()
         end
     else
         mf.Parent = self.Holder.Instance
@@ -822,6 +825,9 @@ Library.Set3DHub = function(self, Window, Enabled)
         end
         if targetWin._Preview and targetWin._Preview:GetFrame() then
             targetWin._Preview:GetFrame().Parent = self.Holder.Instance
+        end
+        if targetWin._Mascot and targetWin._Mascot.Sync then
+            targetWin._Mascot:Sync()
         end
         if self.WorldSurfaceGui then
             self.WorldSurfaceGui.Enabled = false
@@ -4304,6 +4310,9 @@ end
         if Window._Preview then
             Window._Preview:_UpdateVisibility()
         end
+        if Window._Mascot then
+            Window._Mascot:Sync()
+        end
 
         if Window.IsOpen then
             if Library.Is3D then
@@ -4315,8 +4324,14 @@ end
                 if Window._Preview and Window._Preview:GetFrame() then
                     Window._Preview:GetFrame().Parent = Library:GetCanvasHolder()
                 end
+                if Window._Mascot then
+                    Window._Mascot:Sync()
+                end
             end
             Items["MainFrame"].Instance.Visible = true
+            if Window._Mascot and Window._Mascot:ShouldShow() then
+                Window._Mascot.Frame.Visible = true
+            end
         end
 
         local descendants = Items["MainFrame"].Instance:GetDescendants()
@@ -4339,9 +4354,19 @@ end
             end
         end
 
+        if Window._Mascot and Window._Mascot.Image then
+            local targetAlpha = IsOpen and (1 - (Window._Mascot.Opacity / 100)) or 1
+            Tween:Create(Window._Mascot.Image, TweenInfo.new(Library.FadeSpeed, Library.Tween.Style, Library.Tween.Direction), {
+                ImageTransparency = targetAlpha
+            }, true)
+        end
+
         local function finishSetOpen()
             Debounce = false
             Items["MainFrame"].Instance.Visible = Window.IsOpen
+            if Window._Mascot then
+                Window._Mascot:Sync()
+            end
             if Library.Is3D and not Window.IsOpen then
                 if Library.WorldSurfaceGui then
                     Library.WorldSurfaceGui.Enabled = false
@@ -4374,10 +4399,276 @@ end
         end
     end)
 
+    Window._Mascot = Library:CreateMascot(Window)
+
     task.wait()
     Window:SetOpen(true)
 
     return setmetatable(Window, Library)
+end
+Library.CreateMascot = function(self, Window)
+    local mf = Window.Items and Window.Items["MainFrame"] and Window.Items["MainFrame"].Instance
+    if not mf then return nil end
+
+    local Mascot = {
+        Window = Window,
+        Enabled = true,
+        DragEnabled = false,
+        Path = "",
+        ResolvedImage = "",
+        Size = 150,
+        Opacity = 100,
+        OffsetX = 125,
+        OffsetY = 18,
+    }
+
+    local frame = instanceNew("Frame")
+    frame.Name = "VH_HubMascot"
+    frame.BackgroundTransparency = 1
+    frame.BorderSizePixel = 0
+    frame.AnchorPoint = Vector2New(0.5, 1)
+    frame.Size = UDim2New(0, Mascot.Size, 0, Mascot.Size)
+    frame.ZIndex = 200
+    frame.Active = false
+    frame.Visible = false
+    frame.Parent = mf.Parent or Library.Holder.Instance
+
+    local corner = instanceNew("UICorner", frame)
+    corner.CornerRadius = UDimNew(0, 10)
+
+    local dragStroke = instanceNew("UIStroke", frame)
+    dragStroke.Color = Library.Theme and Library.Theme.Accent or FromRGB(119, 120, 255)
+    dragStroke.Thickness = 1.5
+    dragStroke.Transparency = 1
+    dragStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
+    local img = instanceNew("ImageLabel", frame)
+    img.Name = "MascotImg"
+    img.Size = UDim2New(1, 0, 1, 0)
+    img.BackgroundTransparency = 1
+    img.BorderSizePixel = 0
+    img.ScaleType = Enum.ScaleType.Fit
+    img.Image = ""
+    img.ImageTransparency = 0
+    img.ZIndex = 201
+
+    local hint = instanceNew("TextLabel", frame)
+    hint.Name = "MascotHint"
+    hint.Size = UDim2New(1, -8, 0, 20)
+    hint.Position = UDim2New(0, 4, 0.5, -10)
+    hint.BackgroundColor3 = FromRGB(18, 22, 26)
+    hint.BackgroundTransparency = 0.25
+    hint.Text = "Arraste o Mascote"
+    hint.TextColor3 = FromRGB(235, 240, 245)
+    hint.TextSize = 12
+    hint.FontFace = Library.Font
+    hint.Visible = false
+    hint.ZIndex = 202
+    local hintCorner = instanceNew("UICorner", hint)
+    hintCorner.CornerRadius = UDimNew(0, 6)
+
+    Mascot.Frame = frame
+    Mascot.Image = img
+    Mascot.Stroke = dragStroke
+    Mascot.Hint = hint
+
+    function Mascot:ShouldShow()
+        if not self.Enabled then return false end
+        if self.ResolvedImage ~= "" then return true end
+        return self.DragEnabled == true
+    end
+
+    function Mascot:Sync()
+        if not frame or not frame.Parent and not mf.Parent then return end
+        local targetParent = mf.Parent or Library.Holder.Instance
+        if targetParent and frame.Parent ~= targetParent then
+            frame.Parent = targetParent
+        end
+        frame.Size = UDim2New(0, self.Size, 0, self.Size)
+        frame.Position = UDim2New(0, mf.Position.X.Offset + self.OffsetX, 0, mf.Position.Y.Offset + self.OffsetY)
+        local vis = Window.IsOpen and self:ShouldShow()
+        frame.Visible = vis
+        frame.Active = self.DragEnabled == true
+        dragStroke.Transparency = self.DragEnabled and 0.25 or 1
+        hint.Visible = (self.DragEnabled == true) and (self.ResolvedImage == "")
+        if vis then
+            img.ImageTransparency = 1 - (MathClamp(self.Opacity, 0, 100) / 100)
+        end
+    end
+
+    local loadGen = 0
+    local function getCustomAssetFn()
+        return getcustomasset or getsynasset or (syn and syn.get_custom_asset) or (fluxus and fluxus.get_custom_asset)
+    end
+
+    function Mascot:SetImage(rawPath)
+        rawPath = tostring(rawPath or ""):match("^%s*(.-)%s*$") or ""
+        rawPath = rawPath:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+        self.Path = rawPath
+        loadGen += 1
+        local myGen = loadGen
+
+        if rawPath == "" then
+            self.ResolvedImage = ""
+            img.Image = ""
+            self:Sync()
+            return
+        end
+
+        local lower = string.lower(rawPath)
+        if lower:match("^https?://") then
+            task.spawn(function()
+                local okHttp, body = pcall(function() return game:HttpGet(rawPath) end)
+                if myGen ~= loadGen then return end
+                if okHttp and type(body) == "string" and #body > 0 and type(writefile) == "function" then
+                    local ext = lower:match("%.(png|jpg|jpeg|webp|bmp)") or "png"
+                    local cacheName = "vh_mascot_url." .. ext
+                    local okW = pcall(writefile, cacheName, body)
+                    local gca = getCustomAssetFn()
+                    if okW and gca then
+                        local okA, asset = pcall(gca, cacheName)
+                        if myGen == loadGen and okA and type(asset) == "string" and asset ~= "" then
+                            self.ResolvedImage = asset
+                            img.Image = asset
+                            self:Sync()
+                            return
+                        end
+                    end
+                end
+            end)
+            return
+        end
+
+        if lower:match("^rbxassetid://") or lower:match("^rbxasset://") or lower:match("^rbxthumb://") or lower:match("^http://www%.roblox%.com") then
+            self.ResolvedImage = rawPath
+            img.Image = rawPath
+            self:Sync()
+            return
+        end
+
+        if rawPath:match("^%d+$") then
+            local uri = "rbxassetid://" .. rawPath
+            self.ResolvedImage = uri
+            img.Image = uri
+            self:Sync()
+            return
+        end
+
+        -- Local file path (workspace-relative or full path via readfile + cache)
+        local gca = getCustomAssetFn()
+        if gca then
+            local norm = rawPath:gsub("\\", "/")
+            local okDirect, directUri = pcall(function()
+                if type(isfile) == "function" then
+                    if isfile(rawPath) then return gca(rawPath) end
+                    if isfile(norm) then return gca(norm) end
+                end
+                return gca(rawPath)
+            end)
+            if okDirect and type(directUri) == "string" and directUri ~= "" then
+                self.ResolvedImage = directUri
+                img.Image = directUri
+                self:Sync()
+                return
+            end
+
+            if type(readfile) == "function" and type(writefile) == "function" then
+                local okR, bytes = pcall(readfile, rawPath)
+                if not okR or type(bytes) ~= "string" or #bytes == 0 then
+                    okR, bytes = pcall(readfile, norm)
+                end
+                if okR and type(bytes) == "string" and #bytes > 0 then
+                    local ext = lower:match("%.(png|jpg|jpeg|webp|bmp)") or "png"
+                    local cacheName = "vh_mascot_local." .. ext
+                    if pcall(writefile, cacheName, bytes) then
+                        local okC, uri = pcall(gca, cacheName)
+                        if okC and type(uri) == "string" and uri ~= "" then
+                            self.ResolvedImage = uri
+                            img.Image = uri
+                            self:Sync()
+                            return
+                        end
+                    end
+                end
+            end
+        end
+
+        -- Fallback: treat as raw Asset URI if local lookup did not match
+        self.ResolvedImage = rawPath
+        img.Image = rawPath
+        self:Sync()
+    end
+
+    -- Follow MainFrame movement & parent changes (2D <-> 3D)
+    Library:Connect(mf:GetPropertyChangedSignal("Position"), function()
+        Mascot:Sync()
+    end)
+    Library:Connect(mf:GetPropertyChangedSignal("Parent"), function()
+        Mascot:Sync()
+    end)
+
+    -- Draggable around the hub (2D and 3D Hub!)
+    local dragging = false
+    local dragStart, startX, startY
+    local inputChangedConn
+
+    Library:Connect(frame.InputBegan, function(Input)
+        if not Mascot.DragEnabled then return end
+        if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = Library:GetPointerPos(Input)
+            startX = Mascot.OffsetX
+            startY = Mascot.OffsetY
+            if inputChangedConn then
+                inputChangedConn:Disconnect()
+                inputChangedConn = nil
+            end
+            inputChangedConn = Input.Changed:Connect(function()
+                if Input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    if inputChangedConn then
+                        inputChangedConn:Disconnect()
+                        inputChangedConn = nil
+                    end
+                    if Library.SetFlags["Mascot_PosX"] then
+                        Library.Flags["Mascot_PosX"] = MathRound(Mascot.OffsetX)
+                        pcall(Library.SetFlags["Mascot_PosX"], Mascot.OffsetX)
+                    end
+                    if Library.SetFlags["Mascot_PosY"] then
+                        Library.Flags["Mascot_PosY"] = MathRound(Mascot.OffsetY)
+                        pcall(Library.SetFlags["Mascot_PosY"], Mascot.OffsetY)
+                    end
+                end
+            end)
+        end
+    end)
+
+    Library:Connect(UserInputService.InputChanged, function(Input)
+        if not dragging or not Mascot.DragEnabled then return end
+        if Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch then
+            local pos = Library:GetPointerPos(Input)
+            if pos and dragStart then
+                local delta = pos - dragStart
+                Mascot.OffsetX = MathClamp(MathRound(startX + delta.X), -300, 1100)
+                Mascot.OffsetY = MathClamp(MathRound(startY + delta.Y), -250, 650)
+                Mascot:Sync()
+            end
+        end
+    end)
+
+    -- Auto-detect mascot.png if present in executor workspace
+    if type(isfile) == "function" then
+        for _, cand in ipairs({ "mascot.png", "shitaro_mascot.png", "assets/mascot.png" }) do
+            local okF, exists = pcall(isfile, cand)
+            if okF and exists then
+                Mascot:SetImage(cand)
+                break
+            end
+        end
+    end
+
+    Mascot:Sync()
+    return Mascot
 end
 Library.CharacterPreview = function(self, Data)
     local Data = Data or {}
@@ -9727,6 +10018,114 @@ Library.CreateSettingsPage = function(self, Window, SettingsPage, ConfigPage)
         end
     })
     PreviewSection.IsLastElement = false
+
+    if Window._Mascot then
+        local M = Window._Mascot
+        local MascotSection = SettingsPage:Section({
+            Name = "Hub Mascot",
+            Side = 2
+        })
+        MascotSection.IsFirstElement = true
+        MascotSection:Toggle({
+            Name = "Show Mascot",
+            Flag = "Mascot_Enabled",
+            Default = M.Enabled,
+            Callback = function(Value)
+                M.Enabled = Value == true
+                M:Sync()
+            end
+        })
+        MascotSection.IsFirstElement = false
+        MascotSection:Textbox({
+            Name = "Image Path / ID",
+            Flag = "Mascot_Path",
+            Default = M.Path,
+            Placeholder = "mascot.png / ID / URL",
+            Finished = false,
+            Callback = function(Value)
+                M:SetImage(Value)
+            end
+        })
+        MascotSection:Button({
+            Name = "Apply Image Path",
+            Callback = function()
+                M:SetImage(Library.Flags.Mascot_Path or M.Path)
+            end
+        })
+        MascotSection:Toggle({
+            Name = "Drag Mascot Around Hub",
+            Flag = "Mascot_Drag",
+            Default = false,
+            Callback = function(Value)
+                M.DragEnabled = Value == true
+                M:Sync()
+            end
+        })
+        MascotSection:Slider({
+            Name = "Mascot Size",
+            Flag = "Mascot_Size",
+            Default = M.Size,
+            Min = 48,
+            Max = 300,
+            Decimals = 1,
+            Suffix = " px",
+            Callback = function(Value)
+                M.Size = Value
+                M:Sync()
+            end
+        })
+        MascotSection:Slider({
+            Name = "Mascot Opacity",
+            Flag = "Mascot_Opacity",
+            Default = M.Opacity,
+            Min = 10,
+            Max = 100,
+            Decimals = 1,
+            Suffix = "%",
+            Callback = function(Value)
+                M.Opacity = Value
+                M:Sync()
+            end
+        })
+        MascotSection:Slider({
+            Name = "Mascot Offset X",
+            Flag = "Mascot_PosX",
+            Default = M.OffsetX,
+            Min = -300,
+            Max = 1100,
+            Decimals = 1,
+            Suffix = " px",
+            Callback = function(Value)
+                M.OffsetX = Value
+                M:Sync()
+            end
+        })
+        MascotSection:Slider({
+            Name = "Mascot Offset Y",
+            Flag = "Mascot_PosY",
+            Default = M.OffsetY,
+            Min = -250,
+            Max = 650,
+            Decimals = 1,
+            Suffix = " px",
+            Callback = function(Value)
+                M.OffsetY = Value
+                M:Sync()
+            end
+        })
+        MascotSection.IsLastElement = true
+        MascotSection:Button({
+            Name = "Reset Mascot Position",
+            Callback = function()
+                M.OffsetX = 125
+                M.OffsetY = 18
+                if Library.SetFlags["Mascot_PosX"] then pcall(Library.SetFlags["Mascot_PosX"], 125) end
+                if Library.SetFlags["Mascot_PosY"] then pcall(Library.SetFlags["Mascot_PosY"], 18) end
+                M:Sync()
+            end
+        })
+        MascotSection.IsLastElement = false
+    end
 
         Library:CheckAutoLoad(Window)
     end
